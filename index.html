@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Riscatta i tuoi voucher</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 1rem;
+      font: 1rem/1.5 system-ui, sans-serif;
+      color: #172238;
+      background: #eef2f9;
+    }
+    main {
+      width: min(100%, 32rem);
+      padding: clamp(1.25rem, 5vw, 2.5rem);
+      border-radius: 1rem;
+      background: #fff;
+      box-shadow: 0 0.5rem 2rem #1722381a;
+    }
+    h1 { margin: 0; line-height: 1.2; }
+    h2 { font-size: 1.125rem; }
+    label { display: block; margin-bottom: 0.375rem; font-weight: 600; }
+    .fields { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    input, button, .download {
+      padding: 0.625rem 0.875rem;
+      border: 1px solid #52617b;
+      border-radius: 0.5rem;
+      font: inherit;
+    }
+    input { flex: 1 1 11rem; width: 100%; min-width: 0; }
+    button, .download {
+      display: inline-block;
+      color: #fff;
+      background: #2545a5;
+      border-color: #2545a5;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover, .download:hover { background: #193480; }
+    :focus-visible { outline: 3px solid #2545a5; outline-offset: 3px; }
+    #feedback { min-height: 1.5em; margin: 0.5rem 0 0; }
+    [aria-invalid="true"] { border-color: #a32828; }
+    ul { display: grid; gap: 0.5rem; list-style: none; padding: 0; margin: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Riscatta i tuoi voucher</h1>
+    <p id="remaining" aria-live="polite">Hai tre voucher da riscattare, inserisci il codice per riscattarne uno</p>
+
+    <form id="redeem-form">
+      <label for="code">Codice voucher</label>
+      <div class="fields">
+        <input id="code" name="code" type="text" required autocomplete="off"
+               autocapitalize="characters" spellcheck="false" aria-describedby="feedback">
+        <button type="submit">Riscatta</button>
+      </div>
+    </form>
+    <p id="feedback" role="status"></p>
+    <p id="storage-warning" role="status" hidden>Il browser non permette di salvare i progressi. I voucher sbloccati resteranno disponibili finché non chiudi o ricarichi la pagina.</p>
+
+    <section id="downloads" aria-labelledby="downloads-title" hidden>
+      <h2 id="downloads-title">Voucher sbloccati</h2>
+      <ul id="voucher-list"></ul>
+    </section>
+  </main>
+
+  <script>
+    const vouchers = new Map([
+      ['MONTAMI69', { name: 'IKEA', file: 'ikea.pdf' }],
+      ['FOZZANAPOLI', { name: 'Napoli', file: 'napoli.pdf' }],
+      ['MFFXCX', { name: 'Charli', file: 'charli.pdf' }]
+    ]);
+    const storageKey = 'voucher-redemption.unlocked';
+    const unlocked = new Set();
+    const form = document.querySelector('#redeem-form');
+    const input = document.querySelector('#code');
+    const remaining = document.querySelector('#remaining');
+    const feedback = document.querySelector('#feedback');
+    const storageWarning = document.querySelector('#storage-warning');
+    const downloads = document.querySelector('#downloads');
+    const list = document.querySelector('#voucher-list');
+    const messages = [
+      'Hai riscattato tutti i voucher!',
+      'Ti manca 1 voucher da riscattare.',
+      'Ti mancano 2 voucher da riscattare.',
+      remaining.textContent
+    ];
+
+    function render() {
+      const count = vouchers.size - unlocked.size;
+      remaining.textContent = messages[count];
+      downloads.hidden = unlocked.size === 0;
+      list.replaceChildren();
+
+      for (const code of unlocked) {
+        const voucher = vouchers.get(code);
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.className = 'download';
+        link.href = voucher.file;
+        link.download = voucher.file;
+        link.textContent = `Scarica il voucher ${voucher.name} (PDF)`;
+        item.append(link);
+        list.append(item);
+      }
+    }
+
+    try {
+      const saved = (localStorage.getItem(storageKey) ?? '').split(',');
+      for (const code of saved) {
+        if (vouchers.has(code)) unlocked.add(code);
+      }
+    } catch (error) {
+      storageWarning.hidden = false;
+      console.warn('Impossibile leggere i voucher sbloccati.', error);
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const code = input.value.trim().toUpperCase();
+      const voucher = vouchers.get(code);
+
+      if (!voucher) {
+        input.setAttribute('aria-invalid', 'true');
+        feedback.textContent = 'Codice non valido. Controlla e riprova.';
+        input.focus();
+        return;
+      }
+
+      input.removeAttribute('aria-invalid');
+      if (unlocked.has(code)) {
+        feedback.textContent = `Hai già riscattato il voucher ${voucher.name}.`;
+      } else {
+        unlocked.add(code);
+        try {
+          localStorage.setItem(storageKey, [...unlocked].join(','));
+        } catch (error) {
+          storageWarning.hidden = false;
+          console.warn('Impossibile salvare i voucher sbloccati.', error);
+        }
+        render();
+        feedback.textContent = `Voucher ${voucher.name} sbloccato!`;
+      }
+      input.value = '';
+      input.focus();
+    });
+
+    input.addEventListener('input', () => {
+      input.removeAttribute('aria-invalid');
+      feedback.textContent = '';
+    });
+
+    render();
+  </script>
+</body>
+</html>
